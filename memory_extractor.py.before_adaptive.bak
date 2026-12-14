@@ -1,0 +1,168 @@
+
+import json
+import re
+import ollama
+
+MODEL = "qwen2.5:1.5b"
+
+
+def extract_memories(user_input):
+
+    user_input = user_input.strip()
+
+    if not user_input:
+        return {}
+
+    text = user_input.lower()
+
+    # Layer 1: Reject questions
+
+    question_pattern = (
+        r"^(what|which|who|where|when|why|how|"
+        r"can|could|would|should|do|does|did|"
+        r"is|are|am|have|has|will)\b"
+    )
+
+    if "?" in text or re.match(question_pattern, text):
+        return {}
+
+    # Layer 2: Reject task requests
+
+    task_pattern = (
+        r"^(?:please\s+)?"
+        r"(write|generate|create|build|develop|"
+        r"implement|design|explain|summarize|"
+        r"compare|analyze|analyse|debug|fix|"
+        r"show|give|tell|recommend|help)\b"
+    )
+
+    if re.match(task_pattern, text):
+        return {}
+
+    # Layer 3: Accept likely personal statements
+
+    statement_pattern = (
+        r"^(i|my|we|our|remember that)\b"
+    )
+
+    if not re.match(statement_pattern, text):
+        return {}
+
+    # Layer 4: Avoid common sensitive information
+
+    sensitive_pattern = (
+        r"\b(password|api.key|secret.key|"
+        r"access.token|private.key|otp)\b"
+    )
+
+    if re.search(sensitive_pattern, text):
+        return {}
+
+    # Layer 5: Local AI extraction
+
+    system_prompt = """
+You are the memory extraction engine of NexusDrive AI.
+
+Extract only explicit personal facts stated by the user.
+
+Allowed information:
+- Personal preferences
+- Interests and skills
+- Project details
+- Established decisions
+- Career goals
+- Completed and pending tasks
+
+Strict rules:
+- Never invent information.
+- Never convert a task request into a personal fact.
+- Never save ordinary questions.
+- Never extract credentials or secrets.
+- Memory values must appear in the original user message.
+- Use short snake_case keys.
+- Return only a valid JSON object.
+- Return {} when no valid memory exists.
+
+Example:
+Input: I prefer Python for backend development.
+Output: {"preferred_backend_language": "Python"}
+
+Input: Write a calculator program.
+Output: {}
+
+Input: I want you to create a website.
+Output: {}
+
+Input: My project is NexusDrive AI.
+Output: {"project_name": "NexusDrive AI"}
+"""
+
+    try:
+
+        response = ollama.chat(
+            model=MODEL,
+            messages=[
+                {
+                    "role": "system",
+                    "content": system_prompt
+                },
+                {
+                    "role": "user",
+                    "content": user_input
+                }
+            ],
+            format="json",
+            options={"temperature": 0}
+        )
+
+        result = json.loads(
+            response["message"]["content"]
+        )
+
+        if not isinstance(result, dict):
+            return {}
+
+        valid_memories = {}
+
+        for key, value in result.items():
+
+            if not isinstance(key, str):
+                continue
+
+            if not re.fullmatch(
+                r"[a-z][a-z0-9_]{0,63}", key
+            ):
+                continue
+
+            if not isinstance(
+                value, (str, int, float, bool)
+            ):
+                continue
+
+            value = str(value).strip()
+
+            if not value or len(value) > 500:
+                continue
+
+            # Reject sensitive memory keys
+
+            if re.search(
+                sensitive_pattern,
+                key.replace("_", " ")
+            ):
+                continue
+
+            # Verify that the value exists in
+            # the original user statement
+
+            if value.casefold() not in text.casefold():
+                continue
+
+            valid_memories[key] = value
+
+        return valid_memories
+
+    except Exception as error:
+
+        print("Memory extraction error:", error)
+        return {}

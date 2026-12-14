@@ -1,0 +1,311 @@
+
+import sqlite3
+
+from contextlib import contextmanager
+from getpass import getpass
+
+
+# One shared vault session per process
+
+_session = None
+
+
+def is_database_unlocked():
+
+    return (
+        _session is not None
+        and _session.is_unlocked()
+    )
+
+
+
+def unlock_database(password, vault_path=None):
+
+    global _session
+
+    if is_database_unlocked():
+
+        raise RuntimeError(
+            "Database is already unlocked."
+        )
+
+    from vault_writer import WritableVault
+    from vault_manager import VAULT_PATH
+
+    session = WritableVault(
+        VAULT_PATH if vault_path is None
+        else vault_path
+    )
+
+    session.unlock(password)
+
+    _session = session
+
+    print("[DATABASE] Secure access initialized.")
+
+
+
+def lock_database():
+
+    global _session
+
+    if _session is not None:
+
+        _session.lock()
+        _session = None
+
+    print("[DATABASE] Secure access disabled.")
+
+
+@contextmanager
+def database_connection():
+
+    if not is_database_unlocked():
+
+        raise PermissionError(
+            "Database locked. Authentication required."
+        )
+
+    connection = _session._require_unlocked()
+
+    # Never open a plaintext database as fallback.
+
+    yield connection
+
+
+def read_rows(query, parameters=()):
+
+    with database_connection() as connection:
+
+        cursor = connection.execute(
+            query,
+            parameters
+        )
+
+        try:
+
+            return cursor.fetchall()
+
+        finally:
+
+            cursor.close()
+
+
+def get_record_counts():
+
+    counts = {}
+
+    tables = (
+        "memories",
+        "checkpoints",
+        "migrations",
+        "recovery_runs"
+    )
+
+    for table in tables:
+
+        rows = read_rows(
+            f"SELECT COUNT(*) FROM {table}"
+        )
+
+        counts[table] = rows[0][0]
+
+    return counts
+
+
+def get_secure_memories():
+
+    rows = read_rows("""
+        SELECT memory_key, memory_value
+        FROM memories
+        ORDER BY memory_key
+    """)
+
+    return dict(rows)
+
+
+def get_secure_checkpoint_ids():
+
+    rows = read_rows("""
+        SELECT id
+        FROM checkpoints
+        ORDER BY id
+    """)
+
+    return [row[0] for row in rows]
+
+
+def get_secure_migration_count():
+
+    rows = read_rows("""
+        SELECT COUNT(*)
+        FROM migrations
+    """)
+
+    return rows[0][0]
+
+
+def get_secure_recovery_count():
+
+    rows = read_rows("""
+        SELECT COUNT(*)
+        FROM recovery_runs
+    """)
+
+    return rows[0][0]
+
+
+def verify_locked_access():
+
+    try:
+
+        get_secure_memories()
+
+    except PermissionError:
+
+        print("[PASS] Locked database access blocked.")
+
+    else:
+
+        raise RuntimeError(
+            "Security failure: database accessible."
+        )
+
+
+# Independent database access test
+
+if __name__ == "__main__":
+
+    print("=" * 45)
+    print("NEXUSDRIVE - SECURE DATABASE ACCESS")
+    print("=" * 45)
+
+    try:
+
+        print("\n--- TEST 1: LOCKED DATABASE ---")
+
+        verify_locked_access()
+
+        print("\n--- TEST 2: AUTHENTICATION ---")
+
+        password = getpass(
+            "Enter master password: "
+        )
+
+        try:
+
+            unlock_database(password)
+
+        finally:
+
+            del password
+
+        print("\n--- TEST 3: SHARED DATABASE ---")
+
+        with database_connection() as first:
+
+            with database_connection() as second:
+
+                if first is not second:
+
+                    raise RuntimeError(
+                        "Database connections differ."
+                    )
+
+        print("[PASS] Shared RAM connection verified.")
+
+        print("\n--- TEST 4: MODULE DATA ACCESS ---")
+
+        counts = get_record_counts()
+
+        memories = get_secure_memories()
+
+        checkpoints = get_secure_checkpoint_ids()
+
+        migrations = get_secure_migration_count()
+
+        recoveries = get_secure_recovery_count()
+
+        if len(memories) != counts["memories"]:
+
+            raise RuntimeError(
+                "Memory count mismatch."
+            )
+
+        if len(checkpoints) != counts["checkpoints"]:
+
+            raise RuntimeError(
+                "Checkpoint count mismatch."
+            )
+
+        if migrations != counts["migrations"]:
+
+            raise RuntimeError(
+                "Migration count mismatch."
+            )
+
+        if recoveries != counts["recovery_runs"]:
+
+            raise RuntimeError(
+                "Recovery count mismatch."
+            )
+
+        print("[PASS] Memory records:", len(memories))
+
+        print("[PASS] Checkpoint IDs:", checkpoints)
+
+        print("[PASS] Migration records:", migrations)
+
+        print("[PASS] Recovery records:", recoveries)
+
+        print("\n--- TEST 5: WRITE PROTECTION ---")
+
+        try:
+
+            with database_connection() as connection:
+
+                connection.execute("""
+                    CREATE TABLE access_write_test (
+                        id INTEGER
+                    )
+                """)
+
+        except sqlite3.OperationalError as error:
+
+            if "readonly" not in str(error).lower():
+
+                raise
+
+            print("[PASS] Database write blocked.")
+
+        else:
+
+            raise RuntimeError(
+                "Read-only protection failed."
+            )
+
+        print("\n--- TEST 6: SESSION LOCKING ---")
+
+        lock_database()
+
+        verify_locked_access()
+
+        print("\n========================================")
+        print("ALL DATABASE ACCESS TESTS PASSED")
+        print("========================================")
+
+        print("Plaintext fallback: Disabled")
+        print("Encrypted vault: Read-only")
+        print("Database session: Locked")
+
+    except Exception as error:
+
+        print("\nDatabase access error:", error)
+
+        raise SystemExit(1)
+
+    finally:
+
+        if is_database_unlocked():
+
+            lock_database()

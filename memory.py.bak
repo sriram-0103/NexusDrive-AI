@@ -1,0 +1,50 @@
+
+import sqlite3
+from pathlib import Path
+
+DB_PATH = Path(__file__).parent / "nexus_memory.db"
+
+
+def initialize_memory():
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute("""
+            CREATE TABLE IF NOT EXISTS memories (
+                memory_key TEXT PRIMARY KEY,
+                memory_value TEXT NOT NULL,
+                updated_at DATETIME DEFAULT CURRENT_TIMESTAMP
+            )
+        """)
+
+
+def save_memory(key, value):
+    with sqlite3.connect(DB_PATH) as conn:
+        conn.execute("""
+            INSERT INTO memories (memory_key, memory_value)
+            VALUES (?, ?)
+            ON CONFLICT(memory_key) DO UPDATE SET
+                memory_value = excluded.memory_value,
+                updated_at = CURRENT_TIMESTAMP
+        """, (key, value))
+
+
+def get_memories():
+    with sqlite3.connect(DB_PATH) as conn:
+        rows = conn.execute("""
+            SELECT memory_key, memory_value
+            FROM memories
+            ORDER BY memory_key
+        """).fetchall()
+
+    return dict(rows)
+
+
+def get_memory_context():
+    memories = get_memories()
+
+    if not memories:
+        return "No saved user memories yet."
+
+    return "\n".join(
+        f"{key}: {value}"
+        for key, value in memories.items()
+    )

@@ -1,0 +1,105 @@
+@import "tailwindcss";
+@import "@fontsource/space-grotesk/400.css";
+@import "@fontsource/space-grotesk/500.css";
+@import "@fontsource/space-grotesk/600.css";
+@import "@fontsource/space-grotesk/700.css";
+@import "@fontsource/ibm-plex-mono/400.css";
+@import "@fontsource/ibm-plex-mono/500.css";
+@import "@fontsource/ibm-plex-mono/600.css";
+@import "@fontsource/inter/400.css";
+@import "@fontsource/inter/500.css";
+@import "@fontsource/inter/600.css";
+
+@theme {
+  --font-display: "Space Grotesk", system-ui, sans-serif;
+  --font-sans: "Inter", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, monospace;
+
+  --color-obsidian: #090A0B;
+  --color-obsidian-deep: #101112;
+  --color-graphite: #191B1C;
+  --color-champagne: #D0BA90;
+  --color-titanium: #E4E1D9;
+  --color-muted: #969891;
+  --color-hairline: #383831;
+  --color-terracotta: #B85B40;
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    height: 100%;
+    background-color: #090A0B;
+    color: #E4E1D9;
+    font-family: var(--font-sans);
+    letter-spacing: 0.005em;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  *:focus-visible {
+    outline: 1px solid #D0BA90;
+    outline-offset: 2px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: #090A0B;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: #383831;
+  }
+
+  ::-webkit-scrollbar-thumb:hover {
+    background: #555449;
+  }
+}
+
+.nexus-grid-bg {
+  background-image:
+    linear-gradient(to right, rgba(56, 56, 49, 0.22) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 56, 49, 0.22) 1px, transparent 1px);
+  background-size: 40px 40px;
+}
+
+.nexus-fine-grid {
+  background-image:
+    linear-gradient(to right, rgba(56, 56, 49, 0.14) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(56, 56, 49, 0.14) 1px, transparent 1px);
+  background-size: 16px 16px;
+}
+
+.tabular-data {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.reduced-motion *,
+.reduced-motion *::before,
+.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

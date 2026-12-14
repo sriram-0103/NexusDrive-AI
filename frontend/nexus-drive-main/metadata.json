@@ -1,0 +1,6 @@
+{
+  "name": "NexusDrive Obsidian",
+  "description": "Personal Intelligence System — portable AI memory, multi-model routing, context migration, and encrypted hardware control workstation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
